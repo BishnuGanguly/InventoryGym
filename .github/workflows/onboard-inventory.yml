@@ -3,6 +3,9 @@ name: onboard inventory
 # An issue made with the "Onboard an inventory" form (.github/ISSUE_TEMPLATE/onboard-inventory.yml)
 # becomes inventories/<name>.yaml on main, and the workflow replies on the issue.
 #
+# Which issues: a title starting with [Inventory] (the form sets it), or a body with the form's
+# headings, so a renamed issue still counts.
+#
 # Who can trigger it: issues opened by the repository's owner, members and collaborators run
 # straight away. Anyone else's issue runs only after a maintainer adds the label
 # `onboarding-approved` (only people with triage access can add labels), since the result is
@@ -25,7 +28,8 @@ jobs:
   onboard:
     if: >-
       github.event.issue.state == 'open' &&
-      startsWith(github.event.issue.title, '[Inventory]') &&
+      (startsWith(github.event.issue.title, '[Inventory]') ||
+       (contains(github.event.issue.body, '### Inventory name') && contains(github.event.issue.body, '### Products'))) &&
       (github.event.action != 'labeled' || github.event.label.name == 'onboarding-approved') &&
       (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) ||
        contains(github.event.issue.labels.*.name, 'onboarding-approved'))

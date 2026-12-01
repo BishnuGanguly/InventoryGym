@@ -61,6 +61,8 @@ def test_the_workflow_never_puts_the_issue_text_in_a_shell_command():
         assert "github.event.issue.body" not in step.get("run", "") and "github.event.issue.title" not in step.get("run", "")
     assert "ISSUE_BODY: ${{ github.event.issue.body }}" in text
     assert "'[Inventory]'" in text and "onboarding-approved" in text and "author_association" in text
+    # A renamed issue still counts when its body has the form's headings.
+    assert f"'### {I.FIELD_NAME}'" in text and f"'### {I.FIELD_PRODUCTS}'" in text
 
 
 # ---------------------------------------------------------------------------
