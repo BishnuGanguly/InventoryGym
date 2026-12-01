@@ -13,5 +13,21 @@ uv run inventorygym check inventories/<name>.yaml
 uv run inventorygym eval --world inventories/<name>.yaml --policy insights_plan --insights --episodes 20
 ```
 
-The first line of each file names the issue it came from. To change an inventory, reopen
-that issue and edit it; a file of the same name from another issue is never overwritten.
+The first line of each file names the issue it came from. One issue is one inventory:
+to change it, reopen that issue and edit it. Changing the name there moves the inventory
+(the old file is removed). A name taken by another issue, or by a built-in or example
+world (`pharma`, `grocery`), is refused.
+
+## The register
+
+[`INDEX.md`](INDEX.md) lists every inventory here, with the issue it came from;
+[`index.json`](index.json) holds the same for programs, and the inventory builder reads it
+to say whether a name is free while you type. Both are rebuilt from scratch from **all** the
+`*.yaml` files in this folder every time the workflow onboards an inventory, so they never
+drift. If you add, rename or delete a file by hand, rebuild them:
+
+```bash
+uv run python tools/inventory_index.py
+```
+
+The test workflow fails if the register does not match the files.

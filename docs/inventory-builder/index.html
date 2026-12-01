@@ -80,6 +80,10 @@
   details { margin-top: 12px; }
   details pre { background: var(--head); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 12.5px; }
   .count { color: var(--muted); font-size: 13px; margin-left: auto; }
+  .msg.warn { color: #b45309; }
+  .taken { margin-top: 12px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .taken a { text-decoration: none; color: inherit; }
+  .taken .pill { background: var(--head); border: 1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -94,13 +98,15 @@
     <h2 id="h-about"><span class="n">1</span>About the inventory</h2>
     <p class="hint">The name becomes the file name: <code id="file-preview">inventories/….yaml</code></p>
     <div class="grid">
-      <label class="f">Inventory name<input id="name" placeholder="e.g. Corner Bakery" maxlength="60"></label>
+      <label class="f">Inventory name<input id="name" placeholder="e.g. Corner Bakery" maxlength="60" aria-describedby="name-msg">
+        <span class="msg" id="name-msg" role="status"></span></label>
       <label class="f">What kind of business is it?<input id="business" placeholder="e.g. a neighbourhood bakery" maxlength="80"></label>
       <label class="f">Days in an episode
         <select id="days"><option>30</option><option selected>45</option><option>60</option><option>90</option></select></label>
       <label class="f">Shelf space (days of sales)<input id="shelf" type="number" min="1" step="1" value="21"></label>
       <label class="f">Fridge space (days of sales)<input id="fridge" type="number" min="1" step="1" value="14"></label>
     </div>
+    <div class="taken" id="taken" aria-live="polite"></div>
   </section>
 
   <section class="card" aria-labelledby="h-skus">
@@ -176,12 +182,92 @@
   const PRODUCTS_HEADER = "Product | Sells per day | Delivery takes (days) | Needs a fridge | If we run out";
   const MAX_SKUS = 30, MIN_SKUS = 2, STORE = "inventory-builder-draft";
   const repo = (new URLSearchParams(location.search).get("repo") || "BishnuGanguly/InventoryGym").replace(/[^\w.\/-]/g, "");
+  // The register of inventories already onboarded (tools/inventory_index.py writes it on main).
+  // It can be a few minutes behind main; the onboarding workflow makes the final check.
+  const INDEX_URL = `https://raw.githubusercontent.com/${repo}/main/inventories/index.json`;
+  let register = null;       // null while loading, "error" if it could not be read, else {items, reserved}
+  const FALLBACK_RESERVED = ["grocery", "pharma"];   // index.json's "reserved", for when it cannot be loaded
 
   const $ = (id) => document.getElementById(id);
   const slug = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   const clean = (t) => String(t || "").replace(/[\r\n|]+/g, " ").replace(/^#+\s*/, "").replace(/\s+/g, " ").trim();
   const fmt = (x) => String(Math.round(x * 100) / 100);
   let skus = [];
+
+  // ---------------------------------------------------------------- names already taken
+  async function loadRegister() {
+    try {
+      const response = await fetch(`${INDEX_URL}?t=${Date.now()}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      register = { items: Array.isArray(data.inventories) ? data.inventories : [],
+                   reserved: Array.isArray(data.reserved) ? data.reserved : [] };
+    } catch (e) {
+      register = "error";
+    }
+    renderTaken();
+    update();
+  }
+
+  function distance(a, b) {          // edit distance, for "did you mean" warnings
+    const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = row[0]; row[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const keep = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = keep;
+      }
+    }
+    return row[b.length];
+  }
+  const core = (n) => n.replace(/_?\d+$/, "").replace(/_/g, "");
+
+  // What the register says about a name: empty, loading, error, reserved, taken, similar or free.
+  function nameStatus(raw) {
+    const name = slug(raw);
+    if (!name) return { kind: "empty" };
+    if (register === null) return { kind: "loading", name };
+    if (register === "error") return FALLBACK_RESERVED.includes(name) ? { kind: "reserved", name } : { kind: "error", name };
+    if (register.reserved.includes(name)) return { kind: "reserved", name };
+    const same = register.items.find((it) => it.name === name);
+    if (same) return { kind: "taken", name, issue: same.issue };
+    const near = register.items.find((it) => core(it.name) === core(name) ||
+      (Math.min(it.name.length, name.length) >= 4 && distance(it.name, name) <= 2));
+    if (near) return { kind: "similar", name, other: near.name, issue: near.issue };
+    return { kind: "free", name };
+  }
+
+  function showName() {
+    const st = nameStatus($("name").value);
+    const by = (issue) => (issue ? ` (issue #${issue})` : "");
+    const text = {
+      empty: ["", ""],
+      loading: ["Checking which names are taken…", ""],
+      error: ["Could not load the list of existing inventories; the workflow will still check the name.", "warn"],
+      reserved: [`✗ "${st.name}" is reserved for a built-in world. Choose another name.`, "bad"],
+      taken: [`✗ "${st.name}" is already taken${by(st.issue)}. Choose another name.`, "bad"],
+      similar: [`⚠️ Similar to "${st.other}"${by(st.issue)}. Fine if it is a different inventory.`, "warn"],
+      free: [`✓ "${st.name}" is free.`, "ok"],
+    }[st.kind];
+    say("name-msg", text[0], text[1]);
+    return st;
+  }
+
+  function renderTaken() {
+    const box = $("taken");
+    box.innerHTML = "";
+    if (!register || register === "error" || !register.items.length) return;
+    box.append("Already onboarded:");
+    register.items.forEach((it) => {
+      const a = document.createElement("a");
+      a.href = `https://github.com/${repo}/blob/main/${it.file}`;
+      a.target = "_blank"; a.rel = "noopener";
+      a.innerHTML = '<span class="pill"></span>';
+      a.firstChild.textContent = it.name + (it.issue ? ` · #${it.issue}` : "");
+      box.appendChild(a);
+    });
+  }
 
   // ---------------------------------------------------------------- scenarios
   SCENARIOS.forEach((label, i) => {
@@ -275,7 +361,9 @@
 
   function problems() {
     const list = [];
-    if (!slug($("name").value)) list.push("give the inventory a name");
+    const st = nameStatus($("name").value);
+    if (st.kind === "empty") list.push("give the inventory a name");
+    if (st.kind === "taken" || st.kind === "reserved") list.push(`choose another name ("${st.name}" is ${st.kind})`);
     if (skus.length < MIN_SKUS) list.push(`add at least ${MIN_SKUS} SKUs (${skus.length} so far)`);
     if (![...document.querySelectorAll("#scenarios input")].some((b) => b.checked)) list.push("tick at least one thing that should go wrong");
     if (!(Number($("shelf").value) > 0) || !(Number($("fridge").value) > 0)) list.push("storage space must be above 0");
@@ -285,6 +373,7 @@
   function update() {
     const name = slug($("name").value);
     $("file-preview").textContent = `inventories/${name || "…"}.yaml`;
+    showName();
     const body = issueBody();
     $("preview").textContent = body;
     const todo = problems();
@@ -340,6 +429,7 @@
 
   load();
   render();
+  loadRegister();
 })();
 </script>
 </body>

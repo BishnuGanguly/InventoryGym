@@ -11,6 +11,12 @@
 - **Inventory builder page** (`docs/inventory-builder/index.html`, served by GitHub Pages): an
   *Add SKU* button that adds each product to a table, with checks as you go, then opens the
   onboarding issue already filled in. The issue form links to it.
+- **No duplicate inventories, and a register of them.** `inventories/INDEX.md` and
+  `index.json` list every inventory and the issue it came from. They are rebuilt from all the
+  files in the folder on every onboarding (`tools/inventory_index.py`), and CI fails if they
+  are out of date. The builder page checks the name as you type (taken, reserved, or similar to
+  an existing one) and lists what exists. In the workflow, renaming in the issue moves the
+  inventory, and the names `pharma` and `grocery` are reserved.
 
 ## 4.0.0
 

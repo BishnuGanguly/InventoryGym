@@ -13,6 +13,12 @@ written.
 The issue body is untrusted text from whoever opened the issue: it is only parsed here,
 never run, and the file name comes from the inventory name reduced to [a-z0-9_].
 
+One issue is one inventory. If the issue's name changes, the inventory moves: the new file
+is written and the issue's old file removed. A name taken by another issue, or reserved for
+a built-in or example world, is refused. After every change the register
+(inventories/index.json and INDEX.md) is rebuilt from all the files in the folder
+(tools/inventory_index.py).
+
 Outcome: always a Markdown report (--report) for the reply on the issue, and, when run
 in GitHub Actions, `status` (ok or invalid), `name` and `file` in $GITHUB_OUTPUT. The exit
 code is 0 for both outcomes; anything else means the script itself failed.
@@ -36,6 +42,7 @@ import yaml  # noqa: E402
 
 from server import world_wizard as wizard  # noqa: E402
 from server.world_forms import FormError  # noqa: E402
+from tools import inventory_index  # noqa: E402
 from world import WorldError, build_episode, load_world_text  # noqa: E402
 
 # The labels of the issue form's fields, exactly as GitHub writes them as headings in the body.
@@ -60,7 +67,6 @@ SCENARIOS = {
 
 NO_RESPONSE = "_No response_"         # what GitHub writes for an optional field left empty
 HEADER = "# Onboarded from issue #{number}. Edit that issue to change this file."
-OWNER = re.compile(r"^# Onboarded from issue #(\d+)\.", re.MULTILINE)
 CHECK_SEEDS = range(10_000, 10_003)  # test seeds for the quick scores in the reply
 
 
@@ -155,10 +161,12 @@ def file_text(data: Dict[str, Any], issue_number: int) -> str:
     return HEADER.format(number=issue_number) + "\n" + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
 
 
-def write_inventory(data: Dict[str, Any], issue_number: int, out_dir: Path) -> Path:
+def write_inventory(data: Dict[str, Any], issue_number: int, out_dir: Path) -> Tuple[Path, List[str]]:
     """
-    Check the file the way the environment will read it, then write inventories/<name>.yaml.
-    A file of the same name from another issue is never overwritten; the same issue's is.
+    Check the file the way the environment will read it, then write inventories/<name>.yaml
+    and rebuild the register. Returns the path and the names of this issue's earlier files
+    that were removed (a rename). A file of the same name from another issue (or added by
+    hand) is never overwritten, and reserved names are refused; nothing is changed then.
     """
     text = file_text(data, issue_number)
     try:
@@ -167,16 +175,27 @@ def write_inventory(data: Dict[str, Any], issue_number: int, out_dir: Path) -> P
             build_episode(world, task, 0)
     except WorldError as exc:
         raise IssueError(str(exc)) from None
-    path = out_dir / f"{data['name']}.yaml"
+    name = data["name"]
+    reserved = inventory_index.reserved_names()
+    if name in reserved:
+        raise IssueError(f"`{name}` is reserved for a built-in or example world "
+                         f"({', '.join(f'`{n}`' for n in reserved)}). Choose another name and edit this issue.")
+    path = out_dir / f"{name}.yaml"
     if path.exists():
-        owner = OWNER.search(path.read_text())
-        if not owner or int(owner.group(1)) != issue_number:
-            where = f"issue #{owner.group(1)}" if owner else "a file in the repository"
-            raise IssueError(f"An inventory named `{data['name']}` already exists (from {where}). "
+        owner = inventory_index.owner_issue(path.read_text())
+        if owner != issue_number:
+            where = f"issue #{owner}" if owner else "a file added by hand"
+            raise IssueError(f"An inventory named `{name}` already exists (from {where}). "
                              "Choose another name and edit this issue.")
+    # This issue's other files: the names it had before a rename. One issue is one inventory.
+    earlier = [p for p in sorted(out_dir.glob("*.yaml"))
+               if p != path and inventory_index.owner_issue(p.read_text()) == issue_number]
     out_dir.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-    return path
+    for old in earlier:
+        old.unlink()
+    inventory_index.write(out_dir)
+    return path, [p.stem for p in earlier]
 
 
 # ---------------------------------------------------------------------------
@@ -194,9 +213,12 @@ def quick_scores(world_text: str) -> Dict[str, Dict[str, float]]:
             for task in world.task_names}
 
 
-def ok_report(data: Dict[str, Any], path: Path, scores: Dict[str, Dict[str, float]], repo_url: str = "") -> str:
+def ok_report(data: Dict[str, Any], path: Path, scores: Dict[str, Dict[str, float]], repo_url: str = "",
+              renamed_from: Sequence[str] = ()) -> str:
     rel = path.as_posix()
     link = f"{repo_url.rstrip('/')}/blob/main/{rel}" if repo_url else f"../blob/main/{rel}"
+    moved = ("\n\nRenamed: " + ", ".join(f"`{n}`" for n in renamed_from) +
+             " was this issue's earlier name, and its file has been removed.") if renamed_from else ""
     rows = "\n".join(
         f"| {p.get('name', sku)} | `{sku}` | {p['storage']} | {p['base_demand'][0]:g}–{p['base_demand'][1]:g} | "
         f"{p['base_lead_time'][0]:g}–{p['base_lead_time'][1]:g} | {p['stockout_penalty']} |"
@@ -207,7 +229,7 @@ def ok_report(data: Dict[str, Any], path: Path, scores: Dict[str, Dict[str, floa
                            for task, s in scores.items())
     return f"""### ✅ Inventory `{data['name']}` is ready
 
-Written to [`{rel}`]({link}).
+Written to [`{rel}`]({link}).{moved}
 
 **Business:** {data['business']} · **Days per episode:** {data['days']} · **Storage:** {storage}
 
@@ -247,10 +269,11 @@ def run(body: str, issue_number: int, out_dir: Path, repo_url: str = "") -> Tupl
     """(status, report, world dict or None, path or None) for one issue."""
     try:
         data = world_from_issue(body)
-        path = write_inventory(data, issue_number, out_dir)
+        path, renamed_from = write_inventory(data, issue_number, out_dir)
     except IssueError as exc:
         return "invalid", invalid_report(str(exc)), None, None
-    return "ok", ok_report(data, path, quick_scores(path.read_text()), repo_url), data, path
+    data = {**data, "_renamed_from": renamed_from}
+    return "ok", ok_report(data, path, quick_scores(path.read_text()), repo_url, renamed_from), data, path
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -262,7 +285,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     number = int(os.environ.get("ISSUE_NUMBER") or 0)
     status, report, data, path = run(os.environ.get("ISSUE_BODY", ""), number, args.out_dir, os.environ.get("REPO_URL", ""))
     args.report.write_text(report + "\n")
-    outputs = {"status": status, "name": data["name"] if data else "", "file": path.as_posix() if path else ""}
+    outputs = {"status": status, "name": data["name"] if data else "", "file": path.as_posix() if path else "",
+               "renamed_from": " ".join(data["_renamed_from"]) if data else ""}
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
             fh.writelines(f"{key}={value}\n" for key, value in outputs.items())

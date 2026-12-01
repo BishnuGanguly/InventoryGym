@@ -160,3 +160,59 @@ def test_the_builder_page_writes_the_labels_and_choices_the_script_reads():
         assert f'<option value="{level}">' in page
     assert '"[Inventory]: ' not in page or "[Inventory]: ${" in page    # the title the workflow looks for
     assert "/issues/new?title=" in page and "&body=" in page
+
+
+# ---------------------------------------------------------------------------
+# One issue, one inventory; the register follows
+# ---------------------------------------------------------------------------
+
+import json  # noqa: E402
+
+
+def registered(folder):
+    return {it["name"]: it["issue"] for it in json.loads((folder / "index.json").read_text())["inventories"]}
+
+
+def test_onboarding_rebuilds_the_register(tmp_path):
+    I.run(body(), 7, tmp_path)
+    I.run(body(**{I.FIELD_NAME: "Tea House"}), 8, tmp_path)
+    assert registered(tmp_path) == {"corner_bakery": 7, "tea_house": 8}
+    assert "tea_house" in (tmp_path / "INDEX.md").read_text()
+
+
+def test_renaming_in_the_issue_moves_the_inventory(tmp_path):
+    I.run(body(), 7, tmp_path)
+    status, report, data, path = I.run(body(**{I.FIELD_NAME: "Corner Cafe"}), 7, tmp_path)
+    assert status == "ok" and path.name == "corner_cafe.yaml" and data["_renamed_from"] == ["corner_bakery"]
+    assert not (tmp_path / "corner_bakery.yaml").exists()
+    assert registered(tmp_path) == {"corner_cafe": 7}
+    assert "Renamed: `corner_bakery`" in report
+
+
+def test_a_rename_to_a_taken_name_changes_nothing(tmp_path):
+    I.run(body(), 7, tmp_path)
+    I.run(body(**{I.FIELD_NAME: "Tea House"}), 8, tmp_path)
+    before = {p.name: p.read_text() for p in tmp_path.iterdir()}
+    status, report, _, _ = I.run(body(**{I.FIELD_NAME: "Tea House"}), 7, tmp_path)
+    assert status == "invalid" and "already exists (from issue #8)" in report
+    assert {p.name: p.read_text() for p in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize("name", ["Pharma", "grocery"])
+def test_reserved_names_are_refused(tmp_path, name):
+    status, report, _, path = I.run(body(**{I.FIELD_NAME: name}), 4, tmp_path)
+    assert status == "invalid" and path is None and "is reserved" in report
+
+
+def test_a_file_added_by_hand_keeps_its_name(tmp_path):
+    (tmp_path / "corner_bakery.yaml").write_text((ROOT / "examples" / "worlds" / "grocery.yaml").read_text())
+    status, report, _, _ = I.run(body(), 7, tmp_path)
+    assert status == "invalid" and "from a file added by hand" in report
+
+
+def test_the_builder_page_checks_names_against_the_register():
+    page = BUILDER.read_text()
+    assert "/main/inventories/index.json" in page and "reserved" in page
+    assert '"taken"' in page and '"similar"' in page
+    from inventory_index import reserved_names
+    assert f"FALLBACK_RESERVED = {json.dumps(reserved_names())}" in page

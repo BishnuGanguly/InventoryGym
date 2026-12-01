@@ -35,3 +35,5 @@ jobs:
           uv run inventorygym --version
           uv run inventorygym check worlds/pharma.yaml
           uv run inventorygym check examples/worlds/grocery.yaml
+      - name: The inventory register matches the inventory files
+        run: uv run python tools/inventory_index.py --check
