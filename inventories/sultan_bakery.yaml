@@ -1,0 +1,88 @@
+# Onboarded from issue #33. Edit that issue to change this file.
+name: sultan_bakery
+business: a neighbourhood bakery
+days: 45
+storage:
+  shelf:
+    capacity_days: 21
+  fridge:
+    capacity_days: 14
+    cold_chain: true
+products:
+  osmaina:
+    name: osmaina
+    storage: shelf
+    base_demand:
+    - 16
+    - 24
+    base_lead_time:
+    - 3
+    - 5
+    starting_inventory:
+    - 40
+    - 80
+    stockout_penalty: 100
+    waste_penalty: 10
+  cake:
+    name: cake
+    storage: fridge
+    base_demand:
+    - 12
+    - 18
+    base_lead_time:
+    - 5.2
+    - 8.8
+    starting_inventory:
+    - 30
+    - 60
+    stockout_penalty: 50
+    waste_penalty: 5
+  kaju_cookies:
+    name: kaju cookies
+    storage: shelf
+    base_demand:
+    - 13.6
+    - 20.4
+    base_lead_time:
+    - 3.8
+    - 6.2
+    starting_inventory:
+    - 34
+    - 68
+    stockout_penalty: 20
+    waste_penalty: 2
+tasks:
+  supplier_trouble:
+    description: One product's supplier slows down for a week or two; which product
+      and when changes every seed.
+    draw:
+      struck: any
+    events:
+    - type: supplier_delay
+      product: struck
+      start_day:
+      - 7
+      - 31
+      duration:
+      - 8
+      - 12
+      multiplier:
+      - 2
+      - 4
+  demand_jump:
+    description: Demand for one product jumps for a few weeks; which product and when
+      changes every seed.
+    draw:
+      popular: any
+    events:
+    - type: demand_wave
+      product: popular
+      peak_day:
+      - 15
+      - 33
+      amplitude:
+      - 1.0
+      - 2.0
+      width:
+      - 3
+      - 5
