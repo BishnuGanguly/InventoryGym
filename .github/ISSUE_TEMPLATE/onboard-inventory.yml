@@ -6,7 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Fill this in and submit. A GitHub Actions workflow checks your answers, writes
+        **Easier:** use the [inventory builder](https://bishnuganguly.github.io/InventoryGym/inventory-builder/). It has an *Add SKU* button and a
+        table, and opens this issue already filled in.
+
+        Or fill this in and submit. A GitHub Actions workflow checks your answers, writes
         `inventories/<name>.yaml`, commits it to `main` and replies here with what it built
         and how the reference policies score on it.
 

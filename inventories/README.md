@@ -1,7 +1,7 @@
 # Inventories
 
-Inventory files made from GitHub issues. Open an issue with the **📦 Onboard an inventory**
-form: the `onboard inventory` workflow (`.github/workflows/onboard-inventory.yml`) checks
+Inventory files made from GitHub issues. Use the [inventory builder](https://bishnuganguly.github.io/InventoryGym/inventory-builder/), which
+opens a filled-in issue, or open an issue with the **📦 Onboard an inventory** form yourself: the `onboard inventory` workflow (`.github/workflows/onboard-inventory.yml`) checks
 the answers, writes `inventories/<name>.yaml` here, commits it to `main` and replies on the
 issue with what it built and how the reference policies score on it.
 

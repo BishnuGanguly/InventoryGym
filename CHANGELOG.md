@@ -8,6 +8,9 @@
   `inventories/<name>.yaml`, commits it to `main`, and replies on the issue with the inventory
   and a quick score check, or with what to fix. Issues from outside the repository need the
   `onboarding-approved` label first. The parsing is in `tools/issue_inventory.py`.
+- **Inventory builder page** (`docs/inventory-builder/index.html`, served by GitHub Pages): an
+  *Add SKU* button that adds each product to a table, with checks as you go, then opens the
+  onboarding issue already filled in. The issue form links to it.
 
 ## 4.0.0
 

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: 📦 Inventory builder (add SKUs to a table, then open a filled-in issue)
+    url: https://bishnuganguly.github.io/InventoryGym/inventory-builder/
+    about: The easiest way to onboard an inventory. It opens the onboarding issue already filled in.
   - name: Build an inventory in the dashboard instead
     url: https://huggingface.co/spaces/BishnuGanguly/pharma_coldstorage_env
     about: The Quick builder asks the same questions and shows a preview straight away.

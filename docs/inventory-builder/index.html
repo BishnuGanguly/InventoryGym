@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventory Builder</title>
+<meta name="description" content="Describe your products and storage, then open a ready-filled GitHub issue that onboards the inventory into InventoryGym.">
+<style>
+  :root {
+    --bg: #f6f8fb; --card: #ffffff; --ink: #0f172a; --muted: #5b6b82; --line: #e2e8f0;
+    --brand: #2563eb; --brand-ink: #ffffff; --brand-soft: #eff6ff; --accent: #0d9488;
+    --bad: #b91c1c; --bad-soft: #fef2f2; --ok: #15803d; --field: #ffffff; --head: #f1f5f9;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 16px rgba(15, 23, 42, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1220; --card: #111a2e; --ink: #e5edf7; --muted: #9aabc3; --line: #24324d;
+      --brand: #3b82f6; --brand-ink: #ffffff; --brand-soft: #172443; --accent: #2dd4bf;
+      --bad: #f87171; --bad-soft: #2a1416; --ok: #4ade80; --field: #0d1527; --head: #16213a;
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1220; --card: #111a2e; --ink: #e5edf7; --muted: #9aabc3; --line: #24324d;
+    --brand: #3b82f6; --brand-ink: #ffffff; --brand-soft: #172443; --accent: #2dd4bf;
+    --bad: #f87171; --bad-soft: #2a1416; --ok: #4ade80; --field: #0d1527; --head: #16213a;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  header.hero { background: linear-gradient(120deg, #1e40af, #2563eb 45%, #0d9488);
+                color: #fff; border-radius: 16px; padding: 22px 24px; margin-bottom: 20px; }
+  header.hero h1 { margin: 0 0 4px; font-size: 24px; }
+  header.hero p { margin: 0; opacity: .92; }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
+  .steps span { background: rgba(255,255,255,.16); border-radius: 999px; padding: 3px 11px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+                 box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 16px; }
+  section.card h2 { font-size: 16px; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
+  section.card h2 .n { background: var(--brand); color: var(--brand-ink); width: 22px; height: 22px;
+                       border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, select { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line);
+                  border-radius: 9px; padding: 8px 10px; width: 100%; min-width: 0; }
+  input::placeholder { color: var(--muted); opacity: .8; }
+  input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: transparent; }
+  .entry { display: grid; gap: 8px; align-items: center;
+           grid-template-columns: 2.2fr 1fr 1.2fr 1fr 1.3fr auto; }
+  @media (max-width: 760px) { .entry { grid-template-columns: 1fr 1fr; } .entry .name { grid-column: 1 / -1; }
+                              .entry button { grid-column: 1 / -1; } }
+  button { font: inherit; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
+           color: var(--ink); padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+  button.primary, a.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  a.primary { display: inline-block; text-decoration: none; border-radius: 9px; padding: 10px 18px; }
+  a.primary[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+  .msg { min-height: 20px; font-size: 13px; margin-top: 6px; }
+  .msg.bad { color: var(--bad); }
+  .msg.ok { color: var(--ok); }
+  .table-wrap { overflow-x: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { background: var(--head); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; }
+  td.actions { text-align: right; white-space: nowrap; }
+  td.actions button { padding: 3px 9px; font-size: 13px; }
+  .empty td { color: var(--muted); text-align: center; padding: 18px; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; background: var(--brand-soft); }
+  .pill.critical { background: var(--bad-soft); color: var(--bad); }
+  .choices { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .choice { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px;
+            padding: 9px 11px; cursor: pointer; }
+  .choice input { width: auto; margin-top: 3px; flex-shrink: 0; }
+  .footer { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  details { margin-top: 12px; }
+  details pre { background: var(--head); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 12.5px; }
+  .count { color: var(--muted); font-size: 13px; margin-left: auto; }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <h1>📦 Inventory Builder</h1>
+    <p>Describe your products and storage. The last step opens a ready-filled GitHub issue; submit it, and a workflow adds the inventory to InventoryGym.</p>
+    <div class="steps"><span>1 · About the inventory</span><span>2 · Add your SKUs</span><span>3 · What goes wrong</span><span>4 · Open the issue</span></div>
+  </header>
+
+  <section class="card" aria-labelledby="h-about">
+    <h2 id="h-about"><span class="n">1</span>About the inventory</h2>
+    <p class="hint">The name becomes the file name: <code id="file-preview">inventories/….yaml</code></p>
+    <div class="grid">
+      <label class="f">Inventory name<input id="name" placeholder="e.g. Corner Bakery" maxlength="60"></label>
+      <label class="f">What kind of business is it?<input id="business" placeholder="e.g. a neighbourhood bakery" maxlength="80"></label>
+      <label class="f">Days in an episode
+        <select id="days"><option>30</option><option selected>45</option><option>60</option><option>90</option></select></label>
+      <label class="f">Shelf space (days of sales)<input id="shelf" type="number" min="1" step="1" value="21"></label>
+      <label class="f">Fridge space (days of sales)<input id="fridge" type="number" min="1" step="1" value="14"></label>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-skus">
+    <h2 id="h-skus"><span class="n">2</span>Your SKUs</h2>
+    <p class="hint">Fill in one product and press <b>Add SKU</b> (or Enter). Add at least 2, at most 30.<br>
+      <b>If we run out:</b> low = customers shrug, medium = they are annoyed, high = they go elsewhere, critical = real harm (e.g. medicine).</p>
+    <form id="entry" class="entry" autocomplete="off">
+      <input class="name" id="p-name" placeholder="Product name" maxlength="60" aria-label="Product name">
+      <input id="p-sells" type="number" min="0" step="any" placeholder="Sells per day" aria-label="Sells per day">
+      <input id="p-delivery" type="number" min="0" step="any" placeholder="Delivery takes (days)" aria-label="Delivery takes (days)">
+      <select id="p-fridge" aria-label="Needs a fridge">
+        <option value="" disabled selected>Needs a fridge?</option>
+        <option value="no">No fridge</option><option value="yes">Needs a fridge</option>
+      </select>
+      <select id="p-crit" aria-label="If we run out">
+        <option value="" disabled selected>If we run out…</option>
+        <option value="low">low</option>
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+        <option value="critical">critical</option>
+      </select>
+      <button class="primary" id="add" type="submit">＋ Add SKU</button>
+    </form>
+    <div class="msg" id="entry-msg" role="status"></div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Product</th><th>Sells per day</th><th>Delivery (days)</th><th>Fridge</th><th>If we run out</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-wrong">
+    <h2 id="h-wrong"><span class="n">3</span>What should go wrong in the practice runs?</h2>
+    <p class="hint">Each choice becomes a task. The product that is hit and the timing change with every seed.</p>
+    <div class="choices" id="scenarios"></div>
+    <div class="grid" style="margin-top:12px; max-width: 360px">
+      <label class="f">How bad should it get?
+        <select id="severity"><option>Mild</option><option selected>Medium</option><option>Severe</option></select></label>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-go">
+    <h2 id="h-go"><span class="n">4</span>Open the issue on GitHub</h2>
+    <p class="hint">Opens a new issue with everything filled in. Check it and press <b>Submit new issue</b>; the workflow replies within a couple of minutes.</p>
+    <div class="footer">
+      <a class="primary" id="open" href="#" target="_blank" rel="noopener" aria-disabled="true">Open the issue on GitHub ↗</a>
+      <button id="copy" type="button">Copy the issue text</button>
+      <button id="clear" type="button">Start over</button>
+      <span class="count" id="status"></span>
+    </div>
+    <div class="msg" id="final-msg" role="status"></div>
+    <details><summary>Preview the issue text</summary><pre id="preview"></pre></details>
+  </section>
+</main>
+
+<script>
+(() => {
+  // The issue form's field labels and choices (.github/ISSUE_TEMPLATE/onboard-inventory.yml),
+  // which tools/issue_inventory.py reads. The text written below must match them exactly.
+  const FIELD = {
+    name: "Inventory name", business: "What kind of business is it?", days: "Days in an episode",
+    products: "Products", shelf: "Shelf space (days of sales)", fridge: "Fridge space (days of sales)",
+    scenarios: "What should go wrong in the practice runs?", severity: "How bad should it get?",
+  };
+  const SCENARIOS = [
+    "Calm weeks: nothing goes wrong",
+    "A supplier slows down (a different product each time)",
+    "Demand jumps for one product (a different one each time)",
+    "Both at once",
+  ];
+  const PRODUCTS_HEADER = "Product | Sells per day | Delivery takes (days) | Needs a fridge | If we run out";
+  const MAX_SKUS = 30, MIN_SKUS = 2, STORE = "inventory-builder-draft";
+  const repo = (new URLSearchParams(location.search).get("repo") || "BishnuGanguly/InventoryGym").replace(/[^\w.\/-]/g, "");
+
+  const $ = (id) => document.getElementById(id);
+  const slug = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const clean = (t) => String(t || "").replace(/[\r\n|]+/g, " ").replace(/^#+\s*/, "").replace(/\s+/g, " ").trim();
+  const fmt = (x) => String(Math.round(x * 100) / 100);
+  let skus = [];
+
+  // ---------------------------------------------------------------- scenarios
+  SCENARIOS.forEach((label, i) => {
+    const box = document.createElement("label");
+    box.className = "choice";
+    box.innerHTML = `<input type="checkbox" value="${i}" checked><span></span>`;
+    box.querySelector("span").textContent = label;
+    $("scenarios").appendChild(box);
+  });
+
+  // ---------------------------------------------------------------- SKU table
+  function render() {
+    const body = $("rows");
+    body.innerHTML = "";
+    if (!skus.length) {
+      body.innerHTML = '<tr class="empty"><td colspan="7">No SKUs yet. Fill in the row above and press <b>＋ Add SKU</b>.</td></tr>';
+    }
+    skus.forEach((s, i) => {
+      const tr = document.createElement("tr");
+      const cells = [String(i + 1), s.name, fmt(s.sells), fmt(s.delivery), s.fridge === "yes" ? "❄️ yes" : "no"];
+      cells.forEach((text, c) => { const td = document.createElement("td"); td.textContent = text; if (c !== 1) td.className = "num"; tr.appendChild(td); });
+      const crit = document.createElement("td");
+      crit.innerHTML = `<span class="pill ${s.crit}"></span>`;
+      crit.firstChild.textContent = s.crit;
+      tr.appendChild(crit);
+      const act = document.createElement("td");
+      act.className = "actions";
+      act.innerHTML = '<button type="button" data-act="edit" title="Edit">✎ Edit</button> <button type="button" data-act="del" title="Remove">✕</button>';
+      act.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => (b.dataset.act === "edit" ? edit(i) : remove(i))));
+      tr.appendChild(act);
+      body.appendChild(tr);
+    });
+    $("add").disabled = skus.length >= MAX_SKUS;
+    update();
+  }
+
+  function say(id, text, kind) { const el = $(id); el.textContent = text; el.className = "msg" + (kind ? " " + kind : ""); }
+
+  function add(event) {
+    event.preventDefault();
+    const name = clean($("p-name").value);
+    const sells = Number($("p-sells").value), delivery = Number($("p-delivery").value);
+    const fridge = $("p-fridge").value, crit = $("p-crit").value;
+    const days = Number($("days").value);
+    let problem = "";
+    if (!slug(name)) problem = "Give the product a name (letters or numbers).";
+    else if (skus.some((s) => slug(s.name) === slug(name))) problem = `"${skus.find((s) => slug(s.name) === slug(name)).name}" is already in the table.`;
+    else if (!(sells > 0)) problem = "Sells per day: a number above 0.";
+    else if (!(delivery > 0)) problem = "Delivery takes (days): a number above 0.";
+    else if (delivery > Math.floor(days / 3)) problem = `A delivery of ${delivery} days is too long for a ${days}-day episode (at most ${Math.floor(days / 3)}).`;
+    else if (!fridge) problem = "Choose whether it needs a fridge.";
+    else if (!crit) problem = "Choose what happens if you run out.";
+    else if (skus.length >= MAX_SKUS) problem = `At most ${MAX_SKUS} SKUs.`;
+    if (problem) { say("entry-msg", "⚠️ " + problem, "bad"); return; }
+    skus.push({ name, sells, delivery, fridge, crit });
+    $("entry").reset();
+    say("entry-msg", `✓ Added ${name}.`, "ok");
+    $("p-name").focus();
+    render();
+  }
+
+  function edit(i) {
+    const s = skus[i];
+    $("p-name").value = s.name; $("p-sells").value = s.sells; $("p-delivery").value = s.delivery;
+    $("p-fridge").value = s.fridge; $("p-crit").value = s.crit;
+    skus.splice(i, 1);
+    say("entry-msg", `Editing ${s.name}: change it and press Add SKU.`, "");
+    $("p-name").focus();
+    render();
+  }
+
+  function remove(i) { const [s] = skus.splice(i, 1); say("entry-msg", `Removed ${s.name}.`, ""); render(); }
+
+  // ---------------------------------------------------------------- the issue
+  function issueBody() {
+    const ticked = [...document.querySelectorAll("#scenarios input")].map((b) => b.checked);
+    const products = [PRODUCTS_HEADER, ...skus.map((s) => [s.name, fmt(s.sells), fmt(s.delivery), s.fridge, s.crit].join(" | "))].join("\n");
+    const answers = [
+      [FIELD.name, clean($("name").value)],
+      [FIELD.business, clean($("business").value) || "_No response_"],
+      [FIELD.days, $("days").value],
+      [FIELD.products, products],
+      [FIELD.shelf, String($("shelf").value || 21)],
+      [FIELD.fridge, String($("fridge").value || 14)],
+      [FIELD.scenarios, SCENARIOS.map((label, i) => `- [${ticked[i] ? "X" : " "}] ${label}`).join("\n")],
+      [FIELD.severity, $("severity").value],
+    ];
+    return "<!-- Made with the InventoryGym inventory builder. -->\n\n" +
+      answers.map(([label, value]) => `### ${label}\n\n${value}`).join("\n\n") + "\n";
+  }
+
+  function problems() {
+    const list = [];
+    if (!slug($("name").value)) list.push("give the inventory a name");
+    if (skus.length < MIN_SKUS) list.push(`add at least ${MIN_SKUS} SKUs (${skus.length} so far)`);
+    if (![...document.querySelectorAll("#scenarios input")].some((b) => b.checked)) list.push("tick at least one thing that should go wrong");
+    if (!(Number($("shelf").value) > 0) || !(Number($("fridge").value) > 0)) list.push("storage space must be above 0");
+    return list;
+  }
+
+  function update() {
+    const name = slug($("name").value);
+    $("file-preview").textContent = `inventories/${name || "…"}.yaml`;
+    const body = issueBody();
+    $("preview").textContent = body;
+    const todo = problems();
+    const link = $("open");
+    if (todo.length) {
+      link.setAttribute("aria-disabled", "true");
+      link.href = "#";
+      say("final-msg", "To finish: " + todo.join("; ") + ".", "");
+    } else {
+      const title = `[Inventory]: ${clean($("name").value)}`;
+      link.href = `https://github.com/${repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+      link.setAttribute("aria-disabled", "false");
+      say("final-msg", "✓ Ready. Open the issue, check it, and press Submit new issue.", "ok");
+    }
+    $("status").textContent = `${skus.length} SKU${skus.length === 1 ? "" : "s"}`;
+    save();
+  }
+
+  // ---------------------------------------------------------------- draft kept in this browser only
+  const FIELDS = ["name", "business", "days", "shelf", "fridge", "severity"];
+  function save() {
+    try {
+      const ticked = [...document.querySelectorAll("#scenarios input")].map((b) => b.checked);
+      localStorage.setItem(STORE, JSON.stringify({ skus, ticked, ...Object.fromEntries(FIELDS.map((f) => [f, $(f).value])) }));
+    } catch (e) { /* private mode or blocked storage: the page works without it */ }
+  }
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (!d) return;
+      FIELDS.forEach((f) => { if (d[f] !== undefined) $(f).value = d[f]; });
+      if (Array.isArray(d.skus)) skus = d.skus.filter((s) => s && s.name).slice(0, MAX_SKUS);
+      if (Array.isArray(d.ticked)) document.querySelectorAll("#scenarios input").forEach((b, i) => { b.checked = !!d.ticked[i]; });
+    } catch (e) { /* ignore a broken draft */ }
+  }
+
+  $("entry").addEventListener("submit", add);
+  document.querySelectorAll("input, select").forEach((el) => {
+    if (!el.closest("#entry")) { el.addEventListener("input", update); el.addEventListener("change", update); }
+  });
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(issueBody()); say("final-msg", "✓ Copied. Paste it into a new issue whose title starts with [Inventory].", "ok"); }
+    catch (e) { say("final-msg", "Copy failed: select the text under Preview and copy it.", "bad"); }
+  });
+  $("clear").addEventListener("click", () => {
+    if (!confirm("Clear everything on this page?")) return;
+    skus = []; FIELDS.forEach((f) => { $(f).value = $(f).defaultValue || $(f).value; });
+    $("name").value = ""; $("business").value = ""; $("days").value = "45"; $("severity").value = "Medium";
+    $("shelf").value = "21"; $("fridge").value = "14";
+    document.querySelectorAll("#scenarios input").forEach((b) => { b.checked = true; });
+    render();
+  });
+
+  load();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -145,3 +145,18 @@ def test_the_command_line_writes_the_report_and_the_outputs(tmp_path, monkeypatc
     assert I.main(["--out-dir", str(tmp_path / "inv"), "--report", str(tmp_path / "r.md")]) == 0
     assert out.read_text().splitlines()[:2] == ["status=ok", "name=corner_bakery"]
     assert (tmp_path / "inv" / "corner_bakery.yaml").exists() and "ready" in (tmp_path / "r.md").read_text()
+
+
+BUILDER = ROOT / "docs" / "inventory-builder" / "index.html"
+
+
+def test_the_builder_page_writes_the_labels_and_choices_the_script_reads():
+    page = BUILDER.read_text()
+    for label in I.FIELDS:
+        assert f'"{label}"' in page, label
+    for choice in I.SCENARIOS:
+        assert f'"{choice}"' in page, choice
+    for level in I.wizard.CRITICALITY:
+        assert f'<option value="{level}">' in page
+    assert '"[Inventory]: ' not in page or "[Inventory]: ${" in page    # the title the workflow looks for
+    assert "/issues/new?title=" in page and "&body=" in page
