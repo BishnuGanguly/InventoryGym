@@ -1,0 +1,103 @@
+name: 📦 Onboard an inventory
+description: Describe your products and storage in plain words. A workflow turns them into an inventory file in inventories/ on main.
+title: "[Inventory]: "
+labels: ["inventory-onboarding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill this in and submit. A GitHub Actions workflow checks your answers, writes
+        `inventories/<name>.yaml`, commits it to `main` and replies here with what it built
+        and how the reference policies score on it.
+
+        If something is wrong, the reply says what and where: **edit this issue** to fix it and
+        the workflow runs again.
+
+  - type: input
+    id: name
+    attributes:
+      label: Inventory name
+      description: Letters, numbers and spaces. It becomes the file name, e.g. `Corner Bakery` → `inventories/corner_bakery.yaml`.
+      placeholder: Corner Bakery
+    validations:
+      required: true
+
+  - type: input
+    id: business
+    attributes:
+      label: What kind of business is it?
+      description: It goes into the language model's instructions, as in "the procurement agent of …".
+      placeholder: a neighbourhood bakery
+    validations:
+      required: false
+
+  - type: dropdown
+    id: days
+    attributes:
+      label: Days in an episode
+      description: How many days one practice run lasts.
+      options:
+        - "30"
+        - "45"
+        - "60"
+        - "90"
+      default: 1
+    validations:
+      required: true
+
+  - type: textarea
+    id: products
+    attributes:
+      label: Products
+      description: |
+        One product per line, five values separated by `|`:
+        **name | sells per day | delivery takes (days) | needs a fridge (yes/no) | if we run out (low, medium, high or critical)**.
+        A header line and a pasted Markdown table are fine. At least 2 products, at most 30.
+      placeholder: |
+        Product | Sells per day | Delivery takes (days) | Needs a fridge | If we run out
+        Fresh milk | 100 | 1 | yes | high
+        Rice | 40 | 4 | no | medium
+        Soap | 25 | 3 | no | low
+    validations:
+      required: true
+
+  - type: input
+    id: shelf_days
+    attributes:
+      label: Shelf space (days of sales)
+      description: How many days of the shelf products' combined sales the dry storage holds.
+      value: "21"
+    validations:
+      required: true
+
+  - type: input
+    id: fridge_days
+    attributes:
+      label: Fridge space (days of sales)
+      description: The same for the fridge. Ignored when no product needs one.
+      value: "14"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: scenarios
+    attributes:
+      label: What should go wrong in the practice runs?
+      description: Each choice becomes a task. The product that is hit and the timing change with every seed.
+      options:
+        - label: "Calm weeks: nothing goes wrong"
+        - label: "A supplier slows down (a different product each time)"
+        - label: "Demand jumps for one product (a different one each time)"
+        - label: "Both at once"
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How bad should it get?
+      options:
+        - Mild
+        - Medium
+        - Severe
+      default: 1
+    validations:
+      required: true

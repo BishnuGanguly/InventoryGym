@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Onboard an inventory from a GitHub issue.** An issue form (`.github/ISSUE_TEMPLATE/onboard-inventory.yml`)
+  asks the Quick builder's questions; the `onboard inventory` workflow turns the answers into
+  `inventories/<name>.yaml`, commits it to `main`, and replies on the issue with the inventory
+  and a quick score check, or with what to fix. Issues from outside the repository need the
+  `onboarding-approved` label first. The parsing is in `tools/issue_inventory.py`.
+
 ## 4.0.0
 
 "Agent" is now "policy" everywhere.

@@ -139,6 +139,8 @@ world is not a valid world:
 
 The full reference is at the top of [`world.py`](world.py). [`examples/worlds/grocery.yaml`](examples/worlds/grocery.yaml) is a worked example with three pools and four tasks, and [`worlds/pharma.yaml`](worlds/pharma.yaml) is the built-in world. More detail: [World files](docs/world-files.md).
 
+**From a GitHub issue.** Open an issue with the **📦 Onboard an inventory** form and answer in plain words (the same questions as the dashboard's Quick builder). The `onboard inventory` workflow checks the answers, commits `inventories/<name>.yaml` to `main` and replies with what it built and a quick score check; if something is wrong, the reply says what, and editing the issue runs it again. Issues from people outside the repository run only after a maintainer adds the `onboarding-approved` label. See [`inventories/`](inventories/README.md).
+
 ## Insights
 
 With `--insights`, every disruption is announced 5 to 10 days before it starts. Insights never change what happens; they only tell the policy early.

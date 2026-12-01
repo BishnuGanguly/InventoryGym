@@ -1,0 +1,145 @@
+"""Tests for onboarding an inventory from a GitHub issue form (tools/issue_inventory.py)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import issue_inventory as I  # noqa: E402
+from world import load_world  # noqa: E402
+
+FORM = ROOT / ".github" / "ISSUE_TEMPLATE" / "onboard-inventory.yml"
+WORKFLOW = ROOT / ".github" / "workflows" / "onboard-inventory.yml"
+
+PRODUCTS = """Product | Sells per day | Delivery takes (days) | Needs a fridge | If we run out
+Sourdough loaf | 60 | 1 | no | high
+Butter (250g, salted) | 30 | 2 | yes | medium
+Flour 25kg | 4 | 5 | no | critical"""
+
+
+def body(**answers) -> str:
+    """An issue body as GitHub writes it for the form, with these answers changed."""
+    values = {
+        I.FIELD_NAME: "Corner Bakery",
+        I.FIELD_BUSINESS: "a neighbourhood bakery",
+        I.FIELD_DAYS: "45",
+        I.FIELD_PRODUCTS: PRODUCTS,
+        I.FIELD_SHELF: "21",
+        I.FIELD_FRIDGE: "14",
+        I.FIELD_SCENARIOS: "\n".join(f"- [{'X' if label in ('Calm weeks: nothing goes wrong', 'Both at once') else ' '}] {label}"
+                                     for label in I.SCENARIOS),
+        I.FIELD_SEVERITY: "Medium",
+    }
+    values.update(answers)
+    return "\n\n".join(f"### {label}\n\n{value}" for label, value in values.items() if value is not None)
+
+
+# ---------------------------------------------------------------------------
+# The form and the script agree
+# ---------------------------------------------------------------------------
+
+def test_the_form_has_exactly_the_fields_the_script_reads():
+    form = yaml.safe_load(FORM.read_text())
+    fields = [f for f in form["body"] if f["type"] != "markdown"]
+    assert [f["attributes"]["label"] for f in fields] == list(I.FIELDS)
+    by_label = {f["attributes"]["label"]: f for f in fields}
+    assert [o["label"] for o in by_label[I.FIELD_SCENARIOS]["attributes"]["options"]] == list(I.SCENARIOS)
+    assert by_label[I.FIELD_SEVERITY]["attributes"]["options"] == list(I.wizard.SEVERITIES)
+    assert form["title"].startswith("[Inventory]")
+
+
+def test_the_workflow_never_puts_the_issue_text_in_a_shell_command():
+    text = WORKFLOW.read_text()
+    workflow = yaml.safe_load(text)
+    for step in workflow["jobs"]["onboard"]["steps"]:
+        assert "github.event.issue.body" not in step.get("run", "") and "github.event.issue.title" not in step.get("run", "")
+    assert "ISSUE_BODY: ${{ github.event.issue.body }}" in text
+    assert "'[Inventory]'" in text and "onboarding-approved" in text and "author_association" in text
+
+
+# ---------------------------------------------------------------------------
+# Reading the issue
+# ---------------------------------------------------------------------------
+
+def test_answers_are_read_by_heading_and_empty_optional_fields_are_blank():
+    answers = I.form_answers(body(**{I.FIELD_BUSINESS: "_No response_"}).replace("\n", "\r\n"))
+    assert answers[I.FIELD_NAME] == "Corner Bakery" and answers[I.FIELD_BUSINESS] == ""
+    assert answers[I.FIELD_PRODUCTS].count("\n") == 3
+
+
+@pytest.mark.parametrize("text", [
+    PRODUCTS,
+    "| Product | Sells per day | Delivery | Fridge | Run out |\n|---|---|---|---|---|\n" + "\n".join(f"| {l} |" for l in PRODUCTS.split("\n")[1:]),
+    "```\n" + PRODUCTS + "\n```",
+])
+def test_products_may_be_lines_a_markdown_table_or_a_code_block(text):
+    rows = I.product_rows(text)
+    assert [r[0] for r in rows] == ["Sourdough loaf", "Butter (250g, salted)", "Flour 25kg"]
+
+
+def test_products_may_be_separated_by_commas_when_no_line_has_a_bar():
+    assert I.product_rows("Rice, 40, 4, no, medium\nSoap, 25, 3, no, low") == [
+        ["Rice", "40", "4", "no", "medium"], ["Soap", "25", "3", "no", "low"]]
+
+
+# ---------------------------------------------------------------------------
+# Building the file
+# ---------------------------------------------------------------------------
+
+def test_a_complete_issue_becomes_a_working_inventory(tmp_path):
+    status, report, data, path = I.run(body(), 7, tmp_path, "https://github.com/o/r")
+    assert status == "ok" and path == tmp_path / "corner_bakery.yaml"
+    text = path.read_text()
+    assert text.startswith("# Onboarded from issue #7.")
+    world = load_world(path)
+    assert world.name == "corner_bakery" and world.business == "a neighbourhood bakery" and world.days == 45
+    assert world.task_names == ["calm_weeks", "double_trouble"]
+    assert world.products["butter_250g_salted"].storage == "fridge"
+    assert "Inventory `corner_bakery` is ready" in report and "https://github.com/o/r/blob/main/" in report
+    assert "| `double_trouble` |" in report
+
+
+def test_the_same_issue_may_update_its_file_but_another_may_not_take_the_name(tmp_path):
+    assert I.run(body(), 7, tmp_path)[0] == "ok"
+    assert I.run(body(**{I.FIELD_DAYS: "60"}), 7, tmp_path)[0] == "ok"
+    assert load_world(tmp_path / "corner_bakery.yaml").days == 60
+    status, report, _, _ = I.run(body(), 8, tmp_path)
+    assert status == "invalid" and "already exists (from issue #7)" in report
+    assert load_world(tmp_path / "corner_bakery.yaml").days == 60
+
+
+def test_a_name_cannot_reach_outside_the_folder(tmp_path):
+    status, _, data, path = I.run(body(**{I.FIELD_NAME: "../../.github/workflows/evil"}), 3, tmp_path)
+    assert status == "ok" and path.parent == tmp_path and data["name"] == "github_workflows_evil"
+
+
+@pytest.mark.parametrize("answers, message", [
+    ({I.FIELD_PRODUCTS: "Rice | 40 | 4 | no"}, "expected 5 values"),
+    ({I.FIELD_PRODUCTS: "Rice | 40 | 4 | no | sort of\nSoap | 25 | 3 | no | low"}, "must be one of low, medium, high, critical"),
+    ({I.FIELD_PRODUCTS: "Rice | 40 | 4 | no | low"}, "Add at least 2 products"),
+    ({I.FIELD_NAME: "!!!"}, "Give your inventory a name"),
+    ({I.FIELD_SCENARIOS: "- [ ] Both at once"}, "Pick at least one thing that should go wrong"),
+    ({I.FIELD_SCENARIOS: "- [X] A meteor"}, "Unknown choice"),
+    ({I.FIELD_PRODUCTS: None}, "does not look like the *Onboard an inventory* form"),
+    ({I.FIELD_PRODUCTS: "\n".join(f"P{i} | 10 | 2 | no | low" for i in range(31))}, "the most allowed here is 30"),
+])
+def test_mistakes_are_explained_and_nothing_is_written(tmp_path, answers, message):
+    status, report, _, path = I.run(body(**answers), 5, tmp_path)
+    assert status == "invalid" and path is None and message in report
+    assert "Edit this issue" in report and not list(tmp_path.iterdir())
+
+
+def test_the_command_line_writes_the_report_and_the_outputs(tmp_path, monkeypatch):
+    out = tmp_path / "out.txt"
+    monkeypatch.setenv("ISSUE_BODY", body(**{I.FIELD_DAYS: "30"}))
+    monkeypatch.setenv("ISSUE_NUMBER", "12")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert I.main(["--out-dir", str(tmp_path / "inv"), "--report", str(tmp_path / "r.md")]) == 0
+    assert out.read_text().splitlines()[:2] == ["status=ok", "name=corner_bakery"]
+    assert (tmp_path / "inv" / "corner_bakery.yaml").exists() and "ready" in (tmp_path / "r.md").read_text()
