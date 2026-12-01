@@ -185,6 +185,9 @@
   // The register of inventories already onboarded (tools/inventory_index.py writes it on main).
   // It can be a few minutes behind main; the onboarding workflow makes the final check.
   const INDEX_URL = `https://raw.githubusercontent.com/${repo}/main/inventories/index.json`;
+  // Inventories that other branches and open pull requests add (the inventory branches workflow).
+  const BRANCHES_URL = `https://raw.githubusercontent.com/${repo}/inventory-register/branch-inventories.json`;
+  let elsewhere = {};        // name -> [{branch, pr, fork, issue, change}], {} until loaded or if unavailable
   let register = null;       // null while loading, "error" if it could not be read, else {items, reserved}
   const FALLBACK_RESERVED = ["grocery", "pharma"];   // index.json's "reserved", for when it cannot be loaded
 
@@ -205,6 +208,13 @@
     } catch (e) {
       register = "error";
     }
+    try {   // optional: the page still works without it, and the workflow checks branches itself
+      const response = await fetch(`${BRANCHES_URL}?t=${Date.now()}`, { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        elsewhere = Object.fromEntries((data.inventories || []).map((it) => [it.name, it.locations || []]));
+      }
+    } catch (e) { elsewhere = {}; }
     renderTaken();
     update();
   }
@@ -232,10 +242,16 @@
     if (register.reserved.includes(name)) return { kind: "reserved", name };
     const same = register.items.find((it) => it.name === name);
     if (same) return { kind: "taken", name, issue: same.issue };
+    if (elsewhere[name] && elsewhere[name].length) return { kind: "elsewhere", name, where: place(elsewhere[name][0]) };
     const near = register.items.find((it) => core(it.name) === core(name) ||
       (Math.min(it.name.length, name.length) >= 4 && distance(it.name, name) <= 2));
     if (near) return { kind: "similar", name, other: near.name, issue: near.issue };
     return { kind: "free", name };
+  }
+
+  function place(loc) {     // where a branch inventory lives, in words
+    if (loc.fork) return `pull request #${loc.pr} (from a fork)`;
+    return `branch "${loc.branch}"` + (loc.pr ? ` (pull request #${loc.pr})` : "");
   }
 
   function showName() {
@@ -247,6 +263,7 @@
       error: ["Could not load the list of existing inventories; the workflow will still check the name.", "warn"],
       reserved: [`✗ "${st.name}" is reserved for a built-in world. Choose another name.`, "bad"],
       taken: [`✗ "${st.name}" is already taken${by(st.issue)}. Choose another name.`, "bad"],
+      elsewhere: [`✗ "${st.name}" already exists on ${st.where}. Choose another name, or merge or delete that branch first.`, "bad"],
       similar: [`⚠️ Similar to "${st.other}"${by(st.issue)}. Fine if it is a different inventory.`, "warn"],
       free: [`✓ "${st.name}" is free.`, "ok"],
     }[st.kind];
@@ -257,7 +274,7 @@
   function renderTaken() {
     const box = $("taken");
     box.innerHTML = "";
-    if (!register || register === "error" || !register.items.length) return;
+    if (register && register !== "error" && register.items.length) {
     box.append("Already onboarded:");
     register.items.forEach((it) => {
       const a = document.createElement("a");
@@ -266,6 +283,20 @@
       a.innerHTML = '<span class="pill"></span>';
       a.firstChild.textContent = it.name + (it.issue ? ` · #${it.issue}` : "");
       box.appendChild(a);
+    });
+    }
+    const other = Object.entries(elsewhere).filter(([, locs]) => locs.length);
+    if (!other.length) return;
+    const label = document.createElement("span");
+    label.textContent = "On other branches:";
+    label.style.marginLeft = "8px";
+    box.appendChild(label);
+    other.forEach(([name, locs]) => {
+      const chip = document.createElement("span");
+      chip.className = "pill";
+      chip.title = locs.map(place).join("; ");
+      chip.textContent = `${name} · ${locs[0].fork ? "#" + locs[0].pr : locs[0].branch}`;
+      box.appendChild(chip);
     });
   }
 
@@ -364,6 +395,7 @@
     const st = nameStatus($("name").value);
     if (st.kind === "empty") list.push("give the inventory a name");
     if (st.kind === "taken" || st.kind === "reserved") list.push(`choose another name ("${st.name}" is ${st.kind})`);
+    if (st.kind === "elsewhere") list.push(`choose another name ("${st.name}" exists on ${st.where})`);
     if (skus.length < MIN_SKUS) list.push(`add at least ${MIN_SKUS} SKUs (${skus.length} so far)`);
     if (![...document.querySelectorAll("#scenarios input")].some((b) => b.checked)) list.push("tick at least one thing that should go wrong");
     if (!(Number($("shelf").value) > 0) || !(Number($("fridge").value) > 0)) list.push("storage space must be above 0");

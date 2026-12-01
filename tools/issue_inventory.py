@@ -13,6 +13,10 @@ written.
 The issue body is untrusted text from whoever opened the issue: it is only parsed here,
 never run, and the file name comes from the inventory name reduced to [a-z0-9_].
 
+A name is also refused when another branch or an open pull request (forks included) adds
+or changes an inventory file of that name (--elsewhere, from tools/branch_inventories.py):
+merging it later would replace one inventory with the other.
+
 One issue is one inventory. If the issue's name changes, the inventory moves: the new file
 is written and the issue's old file removed. A name taken by another issue, or reserved for
 a built-in or example world, is refused. After every change the register
@@ -27,6 +31,7 @@ code is 0 for both outcomes; anything else means the script itself failed.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import statistics
@@ -42,7 +47,7 @@ import yaml  # noqa: E402
 
 from server import world_wizard as wizard  # noqa: E402
 from server.world_forms import FormError  # noqa: E402
-from tools import inventory_index  # noqa: E402
+from tools import branch_inventories, inventory_index  # noqa: E402
 from world import WorldError, build_episode, load_world_text  # noqa: E402
 
 # The labels of the issue form's fields, exactly as GitHub writes them as headings in the body.
@@ -161,7 +166,8 @@ def file_text(data: Dict[str, Any], issue_number: int) -> str:
     return HEADER.format(number=issue_number) + "\n" + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
 
 
-def write_inventory(data: Dict[str, Any], issue_number: int, out_dir: Path) -> Tuple[Path, List[str]]:
+def write_inventory(data: Dict[str, Any], issue_number: int, out_dir: Path,
+                    elsewhere: Optional[Dict[str, List[Dict[str, Any]]]] = None) -> Tuple[Path, List[str]]:
     """
     Check the file the way the environment will read it, then write inventories/<name>.yaml
     and rebuild the register. Returns the path and the names of this issue's earlier files
@@ -187,6 +193,13 @@ def write_inventory(data: Dict[str, Any], issue_number: int, out_dir: Path) -> T
             where = f"issue #{owner}" if owner else "a file added by hand"
             raise IssueError(f"An inventory named `{name}` already exists (from {where}). "
                              "Choose another name and edit this issue.")
+    # On another branch or in an open pull request, unless it is this issue's own file.
+    others = [loc for loc in (elsewhere or {}).get(name, []) if loc.get("issue") != issue_number]
+    if others:
+        places = "; ".join(branch_inventories.where(loc) for loc in others)
+        raise IssueError(f"An inventory named `{name}` already exists on {places}. Merging it later would replace "
+                         "one inventory with the other. Choose another name and edit this issue, or merge or "
+                         "delete that branch first.")
     # This issue's other files: the names it had before a rename. One issue is one inventory.
     earlier = [p for p in sorted(out_dir.glob("*.yaml"))
                if p != path and inventory_index.owner_issue(p.read_text()) == issue_number]
@@ -265,11 +278,12 @@ Edit this issue to fix it; the workflow runs again on every edit."""
 # Command line
 # ---------------------------------------------------------------------------
 
-def run(body: str, issue_number: int, out_dir: Path, repo_url: str = "") -> Tuple[str, str, Optional[Dict[str, Any]], Optional[Path]]:
+def run(body: str, issue_number: int, out_dir: Path, repo_url: str = "",
+        elsewhere: Optional[Dict[str, List[Dict[str, Any]]]] = None) -> Tuple[str, str, Optional[Dict[str, Any]], Optional[Path]]:
     """(status, report, world dict or None, path or None) for one issue."""
     try:
         data = world_from_issue(body)
-        path, renamed_from = write_inventory(data, issue_number, out_dir)
+        path, renamed_from = write_inventory(data, issue_number, out_dir, elsewhere)
     except IssueError as exc:
         return "invalid", invalid_report(str(exc)), None, None
     data = {**data, "_renamed_from": renamed_from}
@@ -280,10 +294,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out-dir", type=Path, default=Path("inventories"))
     parser.add_argument("--report", type=Path, required=True, help="where to write the Markdown reply")
+    parser.add_argument("--elsewhere", type=Path,
+                        help="inventories on other branches and pull requests (tools/branch_inventories.py --out)")
     args = parser.parse_args(argv)
 
     number = int(os.environ.get("ISSUE_NUMBER") or 0)
-    status, report, data, path = run(os.environ.get("ISSUE_BODY", ""), number, args.out_dir, os.environ.get("REPO_URL", ""))
+    elsewhere = branch_inventories.by_name(json.loads(args.elsewhere.read_text())) if args.elsewhere else None
+    status, report, data, path = run(os.environ.get("ISSUE_BODY", ""), number, args.out_dir,
+                                     os.environ.get("REPO_URL", ""), elsewhere)
     args.report.write_text(report + "\n")
     outputs = {"status": status, "name": data["name"] if data else "", "file": path.as_posix() if path else "",
                "renamed_from": " ".join(data["_renamed_from"]) if data else ""}

@@ -17,8 +17,9 @@ on:
     types: [opened, edited, reopened, labeled]
 
 permissions:
-  contents: write    # commit the inventory file to main
-  issues: write      # reply, and add labels
+  contents: write        # commit the inventory file to main
+  issues: write          # reply, and add labels
+  pull-requests: read    # list open pull requests, to check the name against them
 
 concurrency:
   group: onboard-inventory      # one at a time, so two issues never push at once
@@ -39,6 +40,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0     # every branch with its history, to see what each adds compared with main
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -47,13 +49,25 @@ jobs:
       - name: Install
         run: uv sync --frozen
 
+      - name: Find inventories on other branches and in open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq '.[] | {number, head_ref: .head.ref, same_repo: (.head.repo.full_name == .base.repo.full_name)}' \
+            > "$RUNNER_TEMP/prs.jsonl"
+          python3 tools/branch_inventories.py --fetch --prs "$RUNNER_TEMP/prs.jsonl" --out "$RUNNER_TEMP/elsewhere.json"
+
       - name: Build the inventory file from the issue
         id: build
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-        run: uv run python tools/issue_inventory.py --out-dir inventories --report "$RUNNER_TEMP/report.md"
+        run: >-
+          uv run python tools/issue_inventory.py --out-dir inventories --report "$RUNNER_TEMP/report.md"
+          --elsewhere "$RUNNER_TEMP/elsewhere.json"
 
       - name: Commit it to main
         id: commit
@@ -84,6 +98,17 @@ jobs:
           done
           echo "result=failed" >> "$GITHUB_OUTPUT"
           exit 1
+
+      - name: Reply when the run failed before checking the answers
+        if: failure() && steps.build.outputs.status == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '### ❌ The workflow failed before it could check your answers\n\nSee the [workflow run](%s). Edit this issue to try again.\n' "$RUN_URL" > "$RUNNER_TEMP/failed.md"
+          gh api "repos/$REPO/issues/$ISSUE_NUMBER/comments" -F body=@"$RUNNER_TEMP/failed.md" > /dev/null
 
       - name: Reply on the issue
         if: always() && steps.build.outputs.status != ''

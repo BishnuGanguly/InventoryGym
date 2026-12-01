@@ -1,0 +1,78 @@
+name: inventory branches
+
+# Keeps branch-inventories.json up to date on the `inventory-register` branch: the inventory
+# files that other branches and open pull requests (forks too) add or change compared with
+# main. The inventory builder page reads it to warn, while you type, about a name that is
+# taken outside main. The onboarding workflow does not rely on it: it scans for itself at the
+# moment it onboards, so this list only has to be roughly current.
+#
+# pull_request_target runs with this repository's token even for pull requests from forks.
+# That is safe here because nothing from a pull request is checked out or run: its files are
+# only read with git (diff, show). Only main's own code runs.
+
+on:
+  push:
+    branches-ignore: [inventory-register]
+    paths: ["inventories/**"]
+  pull_request_target:
+    types: [opened, reopened, synchronize, closed]
+    paths: ["inventories/**"]
+  delete:              # a branch was deleted
+  schedule:
+    - cron: "23 4 * * *"   # nightly, as a safety net
+  workflow_dispatch:
+
+permissions:
+  contents: write          # push the list to the inventory-register branch
+  pull-requests: read      # list open pull requests
+
+concurrency:
+  group: inventory-branches
+  cancel-in-progress: true   # only the latest scan matters
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main            # main's code only, whatever triggered the run
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Scan every branch and open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq '.[] | {number, head_ref: .head.ref, same_repo: (.head.repo.full_name == .base.repo.full_name)}' \
+            > "$RUNNER_TEMP/prs.jsonl"
+          python3 tools/branch_inventories.py --fetch --prs "$RUNNER_TEMP/prs.jsonl" --out "$RUNNER_TEMP/branch-inventories.json"
+
+      - name: Publish it on the inventory-register branch (only when it changed)
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          new="$RUNNER_TEMP/branch-inventories.json"
+          git fetch --no-tags origin inventory-register 2>/dev/null || true
+          parent=$(git rev-parse -q --verify FETCH_HEAD 2>/dev/null || true)
+          if [ -n "$parent" ] && git show "$parent:branch-inventories.json" 2>/dev/null | cmp -s - "$new"; then
+            echo "No change."
+            exit 0
+          fi
+          # Written with git plumbing, so main's working tree is never touched.
+          printf '%s\n' "# inventory-register" "" \
+            "Written by the \`inventory branches\` workflow; do not edit." "" \
+            "\`branch-inventories.json\` lists the inventory files that other branches and open pull" \
+            "requests add or change compared with \`main\`. The inventory builder page reads it." \
+            > "$RUNNER_TEMP/README.md"
+          json_blob=$(git hash-object -w "$new")
+          readme_blob=$(git hash-object -w "$RUNNER_TEMP/README.md")
+          tree=$(printf '100644 blob %s\tREADME.md\n100644 blob %s\tbranch-inventories.json\n' "$readme_blob" "$json_blob" | git mktree)
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Refresh the list of inventories outside main")
+          git push origin "$commit:refs/heads/inventory-register"

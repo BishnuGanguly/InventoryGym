@@ -214,5 +214,6 @@ def test_the_builder_page_checks_names_against_the_register():
     page = BUILDER.read_text()
     assert "/main/inventories/index.json" in page and "reserved" in page
     assert '"taken"' in page and '"similar"' in page
+    assert "/inventory-register/branch-inventories.json" in page and 'kind: "elsewhere"' in page
     from inventory_index import reserved_names
     assert f"FALLBACK_RESERVED = {json.dumps(reserved_names())}" in page

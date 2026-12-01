@@ -17,6 +17,11 @@
   are out of date. The builder page checks the name as you type (taken, reserved, or similar to
   an existing one) and lists what exists. In the workflow, renaming in the issue moves the
   inventory, and the names `pharma` and `grocery` are reserved.
+- **Names taken on other branches.** A name is refused if another branch or an open pull
+  request (forks included) adds or changes an inventory of that name compared with `main`.
+  The onboarding workflow scans for itself each time (`tools/branch_inventories.py`); the new
+  `inventory branches` workflow publishes the list on the `inventory-register` branch for the
+  builder page, which blocks such names while you type.
 
 ## 4.0.0
 

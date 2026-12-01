@@ -31,3 +31,16 @@ uv run python tools/inventory_index.py
 ```
 
 The test workflow fails if the register does not match the files.
+
+## Other branches and pull requests
+
+A name is also taken if another branch, or an open pull request (forks included), **adds or
+changes** `inventories/<name>.yaml` compared with `main`: merging it later would replace one
+inventory with the other. Branches that only hold copies of `main`'s files don't count.
+
+- The onboarding workflow scans every branch and open pull request itself, each time it
+  runs (`tools/branch_inventories.py`), and refuses such a name with where it was found.
+- The `inventory branches` workflow keeps `branch-inventories.json` on the
+  `inventory-register` branch up to date (on pushes that touch `inventories/`, pull request
+  changes, branch deletions, and nightly). The inventory builder reads it to warn while you
+  type. To build it the first time, open **Actions → inventory branches → Run workflow**.
