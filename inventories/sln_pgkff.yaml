@@ -1,0 +1,111 @@
+# Onboarded from issue #35. Edit that issue to change this file.
+name: sln_pgkff
+business: pg
+days: 45
+storage:
+  shelf:
+    capacity_days: 21
+  fridge:
+    capacity_days: 14
+    cold_chain: true
+products:
+  bedsheet:
+    name: bedsheet
+    storage: shelf
+    base_demand:
+    - 9.6
+    - 14.4
+    base_lead_time:
+    - 11.2
+    - 18.8
+    starting_inventory:
+    - 24
+    - 48
+    stockout_penalty: 50
+    waste_penalty: 5
+  fruits:
+    name: fruits
+    storage: fridge
+    base_demand:
+    - 48
+    - 72
+    base_lead_time:
+    - 3
+    - 5
+    starting_inventory:
+    - 120
+    - 240
+    stockout_penalty: 20
+    waste_penalty: 2
+  bread:
+    name: bread
+    storage: shelf
+    base_demand:
+    - 56
+    - 84
+    base_lead_time:
+    - 1.5
+    - 2.5
+    starting_inventory:
+    - 140
+    - 280
+    stockout_penalty: 100
+    waste_penalty: 10
+tasks:
+  calm_weeks:
+    description: Steady demand and reliable suppliers.
+  supplier_trouble:
+    description: One product's supplier slows down for a week or two; which product
+      and when changes every seed.
+    draw:
+      struck: any
+    events:
+    - type: supplier_delay
+      product: struck
+      start_day: &id001
+      - 7
+      - 31
+      duration:
+      - 8
+      - 12
+      multiplier: &id002
+      - 2
+      - 4
+  demand_jump:
+    description: Demand for one product jumps for a few weeks; which product and when
+      changes every seed.
+    draw:
+      popular: any
+    events:
+    - type: demand_wave
+      product: popular
+      peak_day: &id003
+      - 15
+      - 33
+      amplitude: &id004
+      - 1.0
+      - 2.0
+      width:
+      - 3
+      - 5
+  double_trouble:
+    description: A supplier slows down and demand jumps for a different product, at
+      times that change every seed.
+    draw:
+      struck: any
+      popular: any
+    events:
+    - type: supplier_delay
+      product: struck
+      start_day: *id001
+      duration:
+      - 8
+      - 12
+      multiplier: *id002
+    - type: demand_wave
+      product: popular
+      peak_day: *id003
+      amplitude: *id004
+      width:
+      - 3
+      - 5

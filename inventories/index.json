@@ -31,6 +31,30 @@
       ]
     },
     {
+      "name": "sln_pgkff",
+      "file": "inventories/sln_pgkff.yaml",
+      "issue": 35,
+      "valid": true,
+      "business": "pg",
+      "days": 45,
+      "products": 3,
+      "product_names": [
+        "bedsheet",
+        "fruits",
+        "bread"
+      ],
+      "storage": [
+        "shelf",
+        "fridge"
+      ],
+      "tasks": [
+        "calm_weeks",
+        "supplier_trouble",
+        "demand_jump",
+        "double_trouble"
+      ]
+    },
+    {
       "name": "sultan_bakery",
       "file": "inventories/sultan_bakery.yaml",
       "issue": 33,
